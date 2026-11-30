@@ -36,6 +36,7 @@ import {
   type SelfAssessmentDraft,
 } from '@/lib/performanceFormSchema'
 import { isNaRating } from '@/lib/performanceRatings'
+import { staffIdFromEmployee } from '@/lib/staffId'
 
 /** List stars: prefer HR final → manager `ratings` (current) → legacy overall_rating keys. */
 function resolveListRating(r: PerformanceReview): { value: number; label: string } {
@@ -692,7 +693,10 @@ export default function Performance() {
       await generatePerformanceReviewPdf(
         {
           employeeName: review.employeeName,
-          employeeId: full?.employee?.employee_id || review.employeeId,
+          staffId:
+            staffIdFromEmployee(full?.employee) ||
+            staffIdFromEmployee(employees.find((e) => String(e.id) === String(full?.employee?.id ?? full?.employee_id))) ||
+            undefined,
           department: review.department,
           period: review.reviewPeriod,
           reviewer: review.reviewer,

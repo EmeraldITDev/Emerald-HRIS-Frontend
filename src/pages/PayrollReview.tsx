@@ -153,6 +153,7 @@ export default function PayrollReview() {
             first_name: d.employee?.first_name ?? emp.first_name ?? d.first_name,
             last_name: d.employee?.last_name ?? emp.last_name ?? d.last_name,
             employee_code: d.employee?.employee_code ?? emp.employee_code ?? d.employee_code,
+            staff_id: d.employee?.staff_id ?? emp.staff_id ?? emp.staffId ?? d.staff_id ?? null,
             department: d.employee?.department ?? emp.department ?? d.department,
           },
           first_name: d.first_name ?? emp.first_name,
@@ -203,8 +204,9 @@ export default function PayrollReview() {
     return drafts.filter((d) => {
       const name = `${d.employee?.first_name || d.first_name || ""} ${d.employee?.last_name || d.last_name || ""}`.toLowerCase();
       const code = (d.employee?.employee_code || d.employee_code || "").toLowerCase();
+      const staffId = (d.employee?.staff_id || d.staff_id || "").toLowerCase();
       const dept = d.department || d.employee?.department || "Unassigned";
-      if (q && !name.includes(q) && !code.includes(q)) return false;
+      if (q && !name.includes(q) && !code.includes(q) && !staffId.includes(q)) return false;
       if (deptFilter !== "all" && dept !== deptFilter) return false;
       if (statusFilter !== "all" && d.status !== statusFilter) return false;
       if (warningsOnly && !(d.warnings || []).length) return false;
@@ -458,7 +460,7 @@ export default function PayrollReview() {
             <div className="relative flex-1">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name or ID…"
+                placeholder="Search by name or Staff ID…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-8"
@@ -567,7 +569,7 @@ export default function PayrollReview() {
                           </TableHead>
                         )}
                         <TableHead>Employee</TableHead>
-                        <TableHead>ID</TableHead>
+                        <TableHead>Staff ID</TableHead>
                         <TableHead>Department</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead className="text-right">Gross</TableHead>
@@ -840,7 +842,7 @@ function DraftRow({
         {d.employee?.first_name || d.first_name} {d.employee?.last_name || d.last_name}
       </TableCell>
       <TableCell className="text-xs text-muted-foreground">
-        {d.employee?.employee_code || d.employee_code || "—"}
+        {d.employee?.staff_id || d.staff_id || "—"}
       </TableCell>
       <TableCell className="text-xs">
         {d.department || d.employee?.department || "—"}
@@ -897,7 +899,7 @@ function DraftCard({
               {d.employee?.first_name || d.first_name} {d.employee?.last_name || d.last_name}
             </div>
             <div className="text-xs text-muted-foreground truncate">
-              {(d.employee?.employee_code || d.employee_code || "—")} ·{" "}
+              {(d.employee?.staff_id || d.staff_id || "No Staff ID")} ·{" "}
               {d.department || d.employee?.department || "—"}
             </div>
           </div>

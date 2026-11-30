@@ -1,4 +1,5 @@
 import type { Employee, PayrollRecord } from "@/lib/api"
+import { staffIdFromEmployee } from "@/lib/staffId"
 
 const storageCandidates = (value: unknown): string[] => {
   const values = Array.isArray(value) ? value : [value]
@@ -66,7 +67,7 @@ const ACTIVE_PAYROLL_STATUSES = new Set(["active", "on probation", "probation"])
 /** Employees who need annual gross set before payroll generation (BE rule: whole naira, ≥ 12). */
 export const employeesMissingAnnualGross = (
   employees: Partial<Employee>[],
-): Array<{ id?: number; code: string; name: string }> => {
+): Array<{ id?: number; staffId: string | null; name: string }> => {
   return employees
     .filter((emp) => {
       const status = (emp.employment_status || "").trim().toLowerCase()
@@ -75,7 +76,7 @@ export const employeesMissingAnnualGross = (
     })
     .map((emp) => ({
       id: emp.id,
-      code: emp.employee_code || emp.employee_display || (emp.id ? `ID${emp.id}` : "—"),
+      staffId: staffIdFromEmployee(emp),
       name: `${emp.first_name || ""} ${emp.last_name || ""}`.trim() || "Unknown",
     }))
     .sort((a, b) => a.name.localeCompare(b.name))

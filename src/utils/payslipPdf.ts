@@ -132,12 +132,9 @@ export async function generatePayslipPdf(p: PayslipLike, filename: string) {
   y += 8;
   const metaLeft: Array<[string, string]> = [
     ["Employee Name", p.employeeName || "—"],
-    ["Employee ID", String(p.employeeCode || "—")],
+    ["Staff ID", p.staffId ? String(p.staffId) : "Not assigned"],
+    ["Department", p.department || "—"],
   ];
-  if (p.staffId) {
-    metaLeft.push(["Staff ID", String(p.staffId)]);
-  }
-  metaLeft.push(["Department", p.department || "—"]);
   const metaRight: Array<[string, string]> = [
     ["Job Title", p.jobTitle || "—"],
     ["Pay Date", p.payDate ? formatPayDate(p.payDate) : "—"],

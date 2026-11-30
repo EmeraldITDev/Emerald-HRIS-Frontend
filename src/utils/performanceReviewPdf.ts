@@ -24,7 +24,7 @@ const loadImageDataUrl = async (src: string): Promise<string | null> => {
 
 export interface PerformanceReviewPdfData {
   employeeName?: string;
-  employeeId?: string | number;
+  staffId?: string | null;
   department?: string;
   period?: string;
   reviewer?: string;
@@ -83,7 +83,7 @@ export async function generatePerformanceReviewPdf(
   y += 8;
   const metaLeft: Array<[string, string]> = [
     ["Employee", data.employeeName || "—"],
-    ["Employee ID", String(data.employeeId ?? "—")],
+    ["Staff ID", data.staffId ? String(data.staffId) : "Not assigned"],
     ["Department", data.department || "—"],
   ];
   const metaRight: Array<[string, string]> = [

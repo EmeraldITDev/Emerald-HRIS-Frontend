@@ -50,7 +50,7 @@ function employeeLabel(r: PendingRequest): string {
   const e = r.employee;
   if (e) {
     const name = [e.first_name, e.last_name].filter(Boolean).join(" ").trim();
-    return name || e.employee_id || `Employee #${r.employee_id}`;
+    return name || `Employee #${r.employee_id}`;
   }
   return `Employee #${r.employee_id}`;
 }

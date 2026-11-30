@@ -18,6 +18,7 @@ import { toast } from "@/hooks/use-toast";
 import { canApproveAsLineManager, canHrApproveLeave } from "@/lib/permissions";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { employeeDisplayName } from "@/lib/employeeName"
 
 const formatDocType = (t?: string) =>
   (t || "document")
@@ -196,7 +197,7 @@ export default function LeaveApprovals() {
                   ref={(el) => (rowRefs.current[String(r.id)] = el)}
                   className={focusId && String(r.id) === String(focusId) ? "bg-primary/10" : undefined}
                 >
-                  <TableCell className="font-medium">{r.employee_display || r.employee_name || `Employee ${r.employee_id}`}</TableCell>
+                  <TableCell className="font-medium">{employeeDisplayName(r)}</TableCell>
                   <TableCell className="text-sm">{r.start_date} → {r.end_date}</TableCell>
                   <TableCell>{r.days_requested}</TableCell>
                   <TableCell className="max-w-[240px] truncate text-sm">{r.reason || "—"}</TableCell>
@@ -286,7 +287,7 @@ export default function LeaveApprovals() {
     if (historyTab === "rejected" && !status.includes("rejected")) return false;
     if (historyTab === "pending" && (status.includes("approved") || status.includes("rejected"))) return false;
     if (historySearch) {
-      const hay = `${r.employee_display || r.employee_name || ""} ${r.reason || ""}`.toLowerCase();
+      const hay = `${employeeDisplayName(r)} ${r.reason || ""}`.toLowerCase();
       if (!hay.includes(historySearch.toLowerCase())) return false;
     }
     return true;
@@ -371,7 +372,7 @@ export default function LeaveApprovals() {
                         : "outline";
                       return (
                         <TableRow key={r.id}>
-                          <TableCell className="font-medium">{r.employee_display || r.employee_name || `Employee ${r.employee_id}`}</TableCell>
+                          <TableCell className="font-medium">{employeeDisplayName(r)}</TableCell>
                           <TableCell className="text-sm">{r.start_date} → {r.end_date}</TableCell>
                           <TableCell>{r.days_requested}</TableCell>
                           <TableCell className="max-w-[240px] truncate text-sm">{r.reason || "—"}</TableCell>
@@ -403,7 +404,7 @@ export default function LeaveApprovals() {
           <DialogHeader>
             <DialogTitle>{dialog.action === "approve" ? "Approve" : "Reject"} leave request</DialogTitle>
             <DialogDescription>
-              {dialog.row?.employee_display || dialog.row?.employee_name} · {dialog.row?.start_date} → {dialog.row?.end_date} ({dialog.row?.days_requested} days)
+              {employeeDisplayName(dialog.row)} · {dialog.row?.start_date} → {dialog.row?.end_date} ({dialog.row?.days_requested} days)
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">

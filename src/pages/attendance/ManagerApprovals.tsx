@@ -28,6 +28,7 @@ import { canApproveAttendance, canHrPayroll } from "@/lib/permissions";
 import apiService from "@/lib/api";
 import { extractRows } from "@/lib/attendanceUi";
 import { AttendanceApprovalsCard } from "@/components/AttendanceApprovalsCard";
+import { staffIdFromEmployee } from "@/lib/staffId";
 
 type Kind = "exception" | "wfh";
 
@@ -35,7 +36,7 @@ interface Row {
   id: number | string;
   kind: Kind;
   employee: string;
-  employeeId?: string | number;
+  staffId?: string | null;
   typeLabel: string;
   dates: string;
   reason: string;
@@ -47,7 +48,7 @@ function employeeLabel(r: any): string {
   const e = r.employee;
   if (e) {
     const name = [e.first_name, e.last_name].filter(Boolean).join(" ").trim();
-    return name || e.employee_id || `Employee #${r.employee_id}`;
+    return name || `Employee #${r.employee_id}`;
   }
   return `Employee #${r.employee_id}`;
 }
@@ -83,7 +84,7 @@ export default function ManagerApprovals() {
           id: r.id,
           kind: "exception" as Kind,
           employee: employeeLabel(r),
-          employeeId: r.employee?.employee_id || r.employee_id,
+          staffId: staffIdFromEmployee(r.employee),
           typeLabel: r.request_type || r.exception_type || "Exception",
           dates: [r.start_date, r.end_date].filter(Boolean).join(" → "),
           reason: r.description || r.reason || "",
@@ -95,7 +96,7 @@ export default function ManagerApprovals() {
           id: r.id,
           kind: "wfh" as Kind,
           employee: employeeLabel(r),
-          employeeId: r.employee?.employee_id || r.employee_id,
+          staffId: staffIdFromEmployee(r.employee),
           typeLabel: "Work From Home",
           dates: String(r.request_date || r.date || "").slice(0, 10),
           reason: r.reason || "",
@@ -184,8 +185,8 @@ export default function ManagerApprovals() {
               <TableRow key={`${r.kind}-${r.id}`}>
                 <TableCell className="font-medium">
                   {r.employee}
-                  {r.employeeId && (
-                    <div className="text-xs text-muted-foreground">{r.employeeId}</div>
+                  {r.staffId && (
+                    <div className="text-xs text-muted-foreground">{r.staffId}</div>
                   )}
                 </TableCell>
                 <TableCell>

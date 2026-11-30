@@ -47,6 +47,8 @@ import {
   todayWAT,
 } from "@/lib/attendanceUi";
 import { useToast } from "@/hooks/use-toast";
+import { employeeDisplayName } from "@/lib/employeeName";
+import { staffIdFromEmployee } from "@/lib/staffId";
 
 const LOCATIONS = ["Lagos", "Calabar", "Abuja"];
 const MODES = ["Physical", "WFH", "Exception"];
@@ -417,12 +419,12 @@ export default function OrgAttendanceDashboard() {
                   {visibleRows.map((r: any, i: number) => (
                     <TableRow key={rowKey(r, i)}>
                       <TableCell className="font-medium">
-                        {r.employee_name ||
-                          [r.first_name, r.last_name].filter(Boolean).join(" ") ||
-                          `Employee #${r.employee_id}`}
-                        <div className="text-xs text-muted-foreground">
-                          {r.employee_code || r.employee_display || r.employee_id}
-                        </div>
+                        {employeeDisplayName(r, `Employee #${r.employee_id}`)}
+                        {staffIdFromEmployee(r.employee ?? r) && (
+                          <div className="text-xs text-muted-foreground">
+                            {staffIdFromEmployee(r.employee ?? r)}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="text-sm">{r.department || "—"}</TableCell>
                       <TableCell className="text-sm">{r.assigned_location || "—"}</TableCell>
@@ -516,7 +518,7 @@ export default function OrgAttendanceDashboard() {
               {detailError && <p className="text-sm text-muted-foreground">{detailError}</p>}
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                 {[
-                  ["Employee ID", detail?.employee_code || detail?.employee_display || detail?.employee_id],
+                  ["Staff ID", staffIdFromEmployee(detail?.employee ?? detail) || "Not assigned"],
                   ["Department", detail?.department],
                   ["Assigned location", detail?.assigned_location],
                   ["Work arrangement", detail?.work_arrangement || detail?.employee?.work_arrangement],

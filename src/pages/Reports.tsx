@@ -11,6 +11,7 @@ import { apiService, Employee } from '@/lib/api'
 import { format } from 'date-fns'
 import jsPDF from 'jspdf'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { staffIdFromEmployee } from '@/lib/staffId'
 
 export default function Reports() {
   const { user } = useAuth()
@@ -84,7 +85,7 @@ export default function Reports() {
         
         // Build report from employee data
         const transformedReport = {
-          id: selectedEmp.employee_code || `EMP${selectedEmp.id?.toString().padStart(3, '0')}`,
+          staffId: staffIdFromEmployee(selectedEmp) || 'Not assigned',
           firstName: selectedEmp.first_name,
           lastName: selectedEmp.last_name,
           email: selectedEmp.email,
@@ -123,7 +124,7 @@ export default function Reports() {
       
       // Transform backend data to frontend format
       const transformedReport = {
-        id: report.employee?.employee_code || `EMP${report.employee?.id?.toString().padStart(3, '0')}`,
+        staffId: staffIdFromEmployee(report.employee) || 'Not assigned',
         firstName: report.employee?.first_name || 'N/A',
         lastName: report.employee?.last_name || '',
         email: report.employee?.email || 'N/A',
@@ -241,7 +242,7 @@ export default function Reports() {
       doc.setFont('helvetica', 'normal')
       doc.text(`Name: ${reportData.firstName} ${reportData.lastName}`, 20, yPos)
       yPos += 6
-      doc.text(`Employee ID: ${reportData.id}`, 20, yPos)
+      doc.text(`Staff ID: ${reportData.staffId}`, 20, yPos)
       yPos += 6
       doc.text(`Email: ${reportData.email}`, 20, yPos)
       yPos += 6
@@ -366,7 +367,7 @@ export default function Reports() {
       doc.text(reportData.emergencyContact, 20, yPos)
 
       // Save the PDF
-      doc.save(`Employee_Report_${reportData.id}_${format(new Date(), 'yyyy-MM-dd')}.pdf`)
+      doc.save(`Employee_Report_${`${reportData.firstName}_${reportData.lastName}`.replace(/[^A-Za-z0-9]+/g, '_')}_${format(new Date(), 'yyyy-MM-dd')}.pdf`)
 
       toast({
         title: "Report downloaded",
@@ -509,8 +510,8 @@ export default function Reports() {
             searchPlaceholder="Search employees…"
             options={employees.map((employee) => ({
               value: employee.id?.toString() || '',
-              label: `${employee.first_name} ${employee.last_name} - ${employee.employee_code || `EMP${employee.id?.toString().padStart(3, '0')}`}`,
-              keywords: `${employee.department || ''} ${employee.email || ''}`,
+              label: `${employee.first_name} ${employee.last_name}${staffIdFromEmployee(employee) ? ` - ${staffIdFromEmployee(employee)}` : ''}`,
+              keywords: `${employee.department || ''} ${employee.email || ''} ${employee.employee_code || ''}`,
             }))}
           />
           {isLoading && (
@@ -558,8 +559,8 @@ export default function Reports() {
                   <h4 className="font-semibold text-sm text-muted-foreground">EMPLOYMENT DETAILS</h4>
                   <div className="mt-2 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm">Employee ID:</span>
-                      <span className="font-medium">{reportData.id}</span>
+                      <span className="text-sm">Staff ID:</span>
+                      <span className="font-medium">{reportData.staffId}</span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-sm">Department:</span>

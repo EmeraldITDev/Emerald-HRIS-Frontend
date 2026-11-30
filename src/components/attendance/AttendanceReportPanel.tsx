@@ -30,6 +30,7 @@ export type PeriodPreset = "weekly" | "monthly" | "yearly" | "custom";
 type ReportRow = {
   employee_id?: number;
   employee_code?: string;
+  staff_id?: string | null;
   employee_name?: string;
   department?: string;
   scheduled_working_days?: number;
@@ -125,7 +126,7 @@ export default function AttendanceReportPanel({
     const q = search.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((row) => {
-      const haystack = [row.employee_name, row.employee_code, row.department]
+      const haystack = [row.employee_name, row.staff_id, row.employee_code, row.department]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
@@ -379,7 +380,7 @@ export default function AttendanceReportPanel({
                       <TableRow key={`${row.employee_id}-${row.employee_code}`}>
                         <TableCell>
                           <div className="font-medium">{row.employee_name}</div>
-                          <div className="text-xs text-muted-foreground">{row.employee_code}</div>
+                          {row.staff_id && <div className="text-xs text-muted-foreground">{row.staff_id}</div>}
                         </TableCell>
                         <TableCell>{row.department || "—"}</TableCell>
                         <TableCell className="text-right">{row.scheduled_working_days ?? 0}</TableCell>

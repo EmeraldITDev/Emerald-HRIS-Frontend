@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { SearchableSelect } from "@/components/ui/searchable-select"
+import { staffIdFromEmployee } from "@/lib/staffId"
 
 
 // Fetch employees from API - defined at component level
@@ -97,7 +98,7 @@ export default function Payroll() {
     })
     .map((emp: any) => ({
       id: emp.id,
-      code: emp.employee_id ?? emp.employee_code ?? `EMR${String(emp.id ?? '').padStart(3, '0')}`,
+      staffId: staffIdFromEmployee(emp),
       name: `${emp.first_name ?? ''} ${emp.last_name ?? ''}`.trim(),
     }))
 
@@ -1132,8 +1133,8 @@ export default function Payroll() {
             </p>
             <ul className="list-disc pl-5 text-sm space-y-0.5">
               {missingGrossEmployees.map((emp) => (
-                <li key={emp.id ?? emp.code}>
-                  <span className="font-mono">{emp.code}</span> {emp.name}
+                <li key={emp.id ?? emp.name}>
+                  {emp.staffId && <span className="font-mono">{emp.staffId}</span>} {emp.name}
                 </li>
               ))}
             </ul>

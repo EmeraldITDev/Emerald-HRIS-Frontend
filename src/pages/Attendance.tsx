@@ -51,6 +51,8 @@ import { usePublicHolidays } from "@/hooks/usePublicHolidays"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import EmployeeLeaveBalancesCard from "@/components/EmployeeLeaveBalancesCard"
+import { employeeDisplayName } from "@/lib/employeeName"
+import { staffIdFromEmployee } from "@/lib/staffId"
 
 // Sample attendance records
 const attendanceRecords = [
@@ -901,7 +903,7 @@ export default function Attendance() {
                           .filter(emp => emp.employment_type !== 'Contract')
                           .map((emp) => ({
                             value: emp.id?.toString() || '0',
-                            label: emp.employee_display || `${emp.employee_code ? emp.employee_code + ' - ' : ''}${emp.first_name} ${emp.last_name}`,
+                            label: employeeDisplayName(emp),
                             keywords: `${emp.employee_code || ''} ${emp.staff_id || emp.staffId || ''} ${emp.department || ''} ${emp.email || ''}`,
                           }))}
                       />
@@ -918,7 +920,7 @@ export default function Attendance() {
                                   emp.email?.toLowerCase() === user?.email?.toLowerCase()
                                 );
                                 return currentEmployee 
-                                  ? (currentEmployee.employee_display || `${currentEmployee.employee_code ? currentEmployee.employee_code + ' - ' : ''}${currentEmployee.first_name} ${currentEmployee.last_name}`)
+                                  ? employeeDisplayName(currentEmployee)
                                   : `${user?.firstName} ${user?.lastName}` || "Employee not found";
                               })()
                         }
@@ -931,8 +933,8 @@ export default function Attendance() {
                   {selectedEmp && (
                     <div className="p-3 bg-accent/20 rounded-lg space-y-2 text-xs">
                       <div className="flex justify-between">
-                        <span className="font-medium">Employee ID:</span>
-                        <span>{selectedEmp.employee_code}</span>
+                        <span className="font-medium">Staff ID:</span>
+                        <span>{staffIdFromEmployee(selectedEmp) || 'Not assigned'}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="font-medium">Job Title:</span>
@@ -1471,13 +1473,7 @@ export default function Attendance() {
                           <TableRow key={request.id}>
                             {(user?.role === 'hr_manager' || user?.role === 'line_manager' || user?.role === 'corporate_hr' || user?.role === 'executive') && (
                               <TableCell className="font-medium">
-                                {request.employee_display
-                                  || (request.employee_code && request.employee_name
-                                        ? `${request.employee_code} - ${request.employee_name}`
-                                        : request.employee_name)
-                                  || (request.employee?.first_name && request.employee?.last_name
-                                        ? `${request.employee.employee_code ? request.employee.employee_code + ' - ' : ''}${request.employee.first_name} ${request.employee.last_name}`
-                                        : `Employee ${request.employee_id}`)}
+                                {employeeDisplayName(request)}
                               </TableCell>
                             )}
                             <TableCell>{request.leave_type || request.leaveType?.name || 'N/A'}</TableCell>
@@ -1586,7 +1582,7 @@ export default function Attendance() {
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <Label className="text-xs text-muted-foreground">Employee</Label>
-                  <p className="font-medium">{selectedLeaveRequest.employee_display || selectedLeaveRequest.employee_name || `Employee ${selectedLeaveRequest.employee_id}`}</p>
+                  <p className="font-medium">{employeeDisplayName(selectedLeaveRequest)}</p>
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground">Leave Type</Label>
@@ -1650,7 +1646,7 @@ export default function Attendance() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label className="text-sm text-muted-foreground">Employee</Label>
-                  <p className="font-medium">{selectedLeaveRequest.employee_display || selectedLeaveRequest.employee_name || `Employee ${selectedLeaveRequest.employee_id}`}</p>
+                  <p className="font-medium">{employeeDisplayName(selectedLeaveRequest)}</p>
                 </div>
                 <div>
                   <Label className="text-sm text-muted-foreground">Leave Type</Label>

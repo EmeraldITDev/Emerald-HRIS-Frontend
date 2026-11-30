@@ -24,6 +24,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Loader2, Search, AlertCircle, Users, RefreshCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import apiService, { Employee } from "@/lib/api";
+import { staffIdFromEmployee } from "@/lib/staffId";
 
 interface Props {
   open: boolean;
@@ -87,6 +88,7 @@ export function BulkGenerateDialog({ open, onOpenChange, initialPayPeriod }: Pro
       const name = `${e.first_name ?? ""} ${e.last_name ?? ""}`.toLowerCase();
       return (
         name.includes(q) ||
+        (staffIdFromEmployee(e) ?? "").toLowerCase().includes(q) ||
         (e.employee_code ?? "").toLowerCase().includes(q) ||
         (e.email ?? "").toLowerCase().includes(q)
       );
@@ -298,7 +300,7 @@ export function BulkGenerateDialog({ open, onOpenChange, initialPayPeriod }: Pro
                                   )}
                                 </div>
                                 <div className="text-xs text-muted-foreground truncate">
-                                  {e.employee_code || e.email}
+                                  {staffIdFromEmployee(e) || e.email}
                                 </div>
                               </div>
                             </label>

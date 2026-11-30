@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import apiService from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import { staffIdFromEmployee } from "@/lib/staffId";
 
 export default function ProfileSettingsPanel() {
   const { toast } = useToast();
@@ -127,7 +128,7 @@ export default function ProfileSettingsPanel() {
             <p className="text-sm text-muted-foreground">{error}</p>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {field("Employee ID", profile?.employee_code || profile?.employee_id)}
+              {field("Staff ID", staffIdFromEmployee(profile) || "Not assigned")}
               {field("First Name", profile?.first_name)}
               {field("Middle Name", profile?.middle_name)}
               {field("Last Name", profile?.last_name)}

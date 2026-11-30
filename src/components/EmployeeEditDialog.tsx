@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { useToast } from "@/hooks/use-toast"
 import apiService, { Employee } from "@/lib/api"
+import { staffIdFromEmployee } from "@/lib/staffId"
 import {
   employeeEmailFieldError,
   employeeMutationErrorMessage,
@@ -359,11 +360,12 @@ export function EmployeeEditDialog({ employee, open, onOpenChange, onSuccess }: 
           <TabsContent value="job" className="space-y-4 mt-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="employee_code">Employee ID</Label>
+                <Label htmlFor="staff_id">Staff ID</Label>
                 <Input
-                  id="employee_code"
-                  value={formData.employee_code || ''}
-                  onChange={(e) => handleChange('employee_code', e.target.value)}
+                  id="staff_id"
+                  value={staffIdFromEmployee(formData) || 'Not assigned'}
+                  readOnly
+                  className="bg-muted/50"
                 />
               </div>
               <div>

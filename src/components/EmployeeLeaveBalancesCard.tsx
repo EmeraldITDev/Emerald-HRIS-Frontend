@@ -5,12 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Search } from "lucide-react";
 import apiService from "@/lib/api";
+import { staffIdFromEmployee } from "@/lib/staffId";
 
 interface EmployeeLike {
   id?: number | string;
   first_name?: string;
   last_name?: string;
   employee_code?: string;
+  staff_id?: string | null;
+  staffId?: string | null;
   department?: string;
 }
 
@@ -38,7 +41,7 @@ export function EmployeeLeaveBalancesCard({ employees }: { employees: EmployeeLi
     const q = search.trim().toLowerCase();
     if (!q) return employees;
     return employees.filter((e) =>
-      [`${e.first_name ?? ""} ${e.last_name ?? ""}`, e.employee_code, e.department, String(e.id)]
+      [`${e.first_name ?? ""} ${e.last_name ?? ""}`, staffIdFromEmployee(e), e.employee_code, e.department, String(e.id)]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q)),
     );
@@ -98,7 +101,7 @@ export function EmployeeLeaveBalancesCard({ employees }: { employees: EmployeeLi
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, ID or department"
+            placeholder="Search by name, Staff ID or department"
             className="pl-9"
           />
         </div>
@@ -116,7 +119,7 @@ export function EmployeeLeaveBalancesCard({ employees }: { employees: EmployeeLi
                     <div className="font-medium text-sm">
                       {emp.first_name} {emp.last_name}
                     </div>
-                    <div className="text-xs text-muted-foreground">{emp.employee_code || emp.id}</div>
+                    <div className="text-xs text-muted-foreground">{staffIdFromEmployee(emp) || "No Staff ID"}</div>
                     <div className="mt-3 space-y-1">
                       {b === undefined ? (
                         <>

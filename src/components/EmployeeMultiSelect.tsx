@@ -25,7 +25,7 @@ interface Props {
 }
 
 const label = (e: SelectableEmployee) =>
-  e.name || [e.first_name, e.last_name].filter(Boolean).join(" ") || String(e.employee_id || e.id || "")
+  e.name || [e.first_name, e.last_name].filter(Boolean).join(" ") || `Employee ${e.id ?? ""}`.trim()
 
 export function EmployeeMultiSelect({
   employees,
@@ -61,7 +61,7 @@ export function EmployeeMultiSelect({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, Employee ID, Staff ID or department"
+            placeholder="Search by name, Staff ID or department"
             className="pl-9"
           />
         </div>
@@ -101,9 +101,6 @@ export function EmployeeMultiSelect({
                 <Checkbox checked={checked} onCheckedChange={(v) => toggle(id, !!v)} />
                 <span className="text-sm">
                   {label(employee)}
-                  {(employee.employee_code || employee.employee_id)
-                    ? ` · ${employee.employee_code || employee.employee_id}`
-                    : ""}
                   {(employee.staff_id || employee.staffId)
                     ? ` · ${employee.staff_id || employee.staffId}`
                     : ""}

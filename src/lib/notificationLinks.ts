@@ -14,6 +14,14 @@ export function resolveNotificationLink(
   role?: string | null
 ): string | null {
   const type = (n?.type || "").toLowerCase();
+  const id =
+    n?.data?.leave_request_id ??
+    n?.data?.id ??
+    n?.leave_request_id ??
+    n?.related_id ??
+    (typeof n?.link === "string" ? n.link.match(/[?&]id=(\d+)/)?.[1] : null) ??
+    (typeof n?.link === "string" ? n.link.match(/^\/leaves\/(\d+)/)?.[1] : null) ??
+    null;
   const isAdminPayroll = role === "hr_manager" || role === "corporate_hr";
   const isManager =
     role === "line_manager" ||
@@ -34,13 +42,20 @@ export function resolveNotificationLink(
   // Normalize backend-provided link if it points at obsolete routes.
   const raw = n?.link || "";
   if (isFinalLeaveDecision) {
-    return "/attendance";
+    return `/attendance?tab=leave&view=requests${id != null ? `&id=${id}` : ""}`;
   }
   if (isLeavePendingManager) {
-    return "/approvals/leave?stage=manager";
+    return `/approvals/leave?stage=manager${id != null ? `&id=${id}` : ""}`;
   }
   if (isLeavePendingHr) {
-    return "/approvals/leave?stage=hr";
+    return `/approvals/leave?stage=hr${id != null ? `&id=${id}` : ""}`;
+  }
+  if (type === "leave_submission_confirmed" || type === "leave_progressed_to_hr") {
+    return `/attendance?tab=leave&view=requests${id != null ? `&id=${id}` : ""}`;
+  }
+  if (type === "leave_approval_reminder") {
+    const stage = n?.data?.audience === "hr" ? "hr" : "manager";
+    return `/approvals/leave?stage=${stage}${id != null ? `&id=${id}` : ""}`;
   }
 
   // Attendance approval workflows (late clock-in / early clock-out)
@@ -74,7 +89,7 @@ export function resolveNotificationLink(
     }
     // /leaves/{id} (approved leave detail) → /attendance
     if (/^\/leaves\/\d+/i.test(raw)) {
-      return "/attendance";
+      return `/attendance?tab=leave&view=requests${id != null ? `&id=${id}` : ""}`;
     }
     // Backend (Laravel) deep-links → /approvals/leave with correct stage
     if (/^\/leave-approvals(\/|$|\?)/i.test(raw)) {
@@ -95,13 +110,6 @@ export function resolveNotificationLink(
     return raw;
   }
 
-  const id =
-    n?.data?.leave_request_id ??
-    n?.data?.id ??
-    n?.leave_request_id ??
-    n?.related_id ??
-    null;
-
   if (type.includes("leave")) {
     const stage =
       type.includes("hr")
@@ -113,6 +121,7 @@ export function resolveNotificationLink(
     if (id != null) params.set("id", String(id));
     if (stage) params.set("stage", stage);
     const qs = params.toString();
+    if (!stage) return `/attendance?tab=leave&view=requests${id != null ? `&id=${id}` : ""}`;
     return `/approvals/leave${qs ? `?${qs}` : ""}`;
   }
 

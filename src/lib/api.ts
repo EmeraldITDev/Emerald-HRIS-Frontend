@@ -192,6 +192,22 @@ export interface LeaveRequest {
   handover_contact_name?: string;
   handover_contact_phone?: string;
   status: string;
+  workflow_status?: 'pending' | 'line_manager_approved' | 'line_manager_rejected' | 'hr_approved' | 'hr_rejected' | string;
+  status_label?: string;
+  current_stage?: 'line_manager' | 'hr' | 'completed' | string;
+  reference?: string;
+  expected_approver?: string | null;
+  assigned_manager_name?: string | null;
+  assigned_manager_email?: string | null;
+  manager_approver_name?: string | null;
+  hr_approver_name?: string | null;
+  submitted_at?: string;
+  line_manager_approved_at?: string | null;
+  manager_decided_at?: string | null;
+  hr_manager_approved_at?: string | null;
+  hr_decided_at?: string | null;
+  last_reminder_at?: string | null;
+  notification_status?: string | null;
   approved_by?: number;
   approved_at?: string;
   approval_notes?: string;
@@ -871,8 +887,14 @@ class ApiService {
   }
 
   // Leave methods
-  async getLeaveRequests(): Promise<LeaveRequest[]> {
-    return this.request<LeaveRequest[]>('/leave');
+  async getLeaveRequests(params?: Record<string, string | number>): Promise<LeaveRequest[]> {
+    const query = new URLSearchParams();
+    Object.entries(params || {}).forEach(([key, value]) => query.set(key, String(value)));
+    return this.request<LeaveRequest[]>(`/leave${query.size ? `?${query}` : ''}`);
+  }
+
+  async getLeaveRequest(id: number | string): Promise<any> {
+    return this.request(`/leave/${id}`);
   }
 
   async getLeaveTypes(): Promise<LeaveType[]> {
@@ -884,16 +906,16 @@ class ApiService {
     return response?.data || [];
   }
 
-  async createLeaveRequest(leaveData: any): Promise<{ message: string }> {
+  async createLeaveRequest(leaveData: any): Promise<{ message: string; data?: LeaveRequest }> {
     // Check if leaveData contains files (FormData)
     if (leaveData instanceof FormData) {
-      return this.request<{ message: string }>('/leave', {
+      return this.request<{ message: string; data?: LeaveRequest }>('/leave', {
         method: 'POST',
         body: leaveData,
       });
     }
     // Otherwise send as JSON
-    return this.request<{ message: string }>('/leave', {
+    return this.request<{ message: string; data?: LeaveRequest }>('/leave', {
       method: 'POST',
       body: JSON.stringify(leaveData),
     });
@@ -958,24 +980,6 @@ class ApiService {
   }> {
     const res: any = await this.request('/leave/submit-context');
     return res?.data ?? res;
-  }
-
-  async updateLeaveRequest(requestId: number, status: string, approvedBy?: number, notes?: string): Promise<{ message: string }> {
-    const payload: any = { status };
-    if (approvedBy) {
-      payload.approved_by = approvedBy;
-    }
-    if (notes) {
-      if (status === 'approved') {
-        payload.approval_notes = notes;
-      } else if (status === 'rejected') {
-        payload.rejection_reason = notes;
-      }
-    }
-    return this.request<{ message: string }>(`/leave/${requestId}/status`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
   }
 
   async changePassword(data: {
@@ -1362,6 +1366,9 @@ class ApiService {
   }
   async getLeaveApprovalStatus(id: number): Promise<any> {
     return this.request(`/leave-approvals/${id}/status`);
+  }
+  async sendLeaveApprovalReminder(id: number): Promise<any> {
+    return this.request(`/leave-approvals/${id}/remind`, { method: 'POST' });
   }
 
   // ========== Notifications ==========

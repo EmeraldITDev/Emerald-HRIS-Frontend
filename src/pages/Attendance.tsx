@@ -50,6 +50,7 @@ import { countLeaveWorkingDays, leaveDayBreakdown, yearsInRange } from "@/lib/le
 import { usePublicHolidays } from "@/hooks/usePublicHolidays"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ToastAction } from "@/components/ui/toast"
 import EmployeeLeaveBalancesCard from "@/components/EmployeeLeaveBalancesCard"
 import { employeeDisplayName } from "@/lib/employeeName"
 import { staffIdFromEmployee } from "@/lib/staffId"
@@ -130,6 +131,7 @@ export default function Attendance() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get("tab")
   const activeTab = tabParam === "leave" ? "leave" : "my-attendance"
+  const focusedLeaveId = searchParams.get("id")
   const [employees, setEmployees] = useState<Employee[]>([])
   const [isLoadingEmployees, setIsLoadingEmployees] = useState(false)
   const [leaveRequests, setLeaveRequests] = useState<any[]>([])
@@ -144,9 +146,6 @@ export default function Attendance() {
   const [isLoadingLeaveTypes, setIsLoadingLeaveTypes] = useState(false)
   const [selectedLeaveRequest, setSelectedLeaveRequest] = useState<any>(null);
   const [showLeaveDetailsDialog, setShowLeaveDetailsDialog] = useState(false);
-  const [showApprovalDialog, setShowApprovalDialog] = useState(false);
-  const [approvalAction, setApprovalAction] = useState<'approve' | 'reject'>('approve');
-  const [approvalNotes, setApprovalNotes] = useState("");
   const [isSubmittingLeave, setIsSubmittingLeave] = useState(false);
   const [currentEmployeeId, setCurrentEmployeeId] = useState<number | null>(null);
   const [workRequestsKey, setWorkRequestsKey] = useState(0);
@@ -162,6 +161,20 @@ export default function Attendance() {
   useEffect(() => {
     fetchLeaveTypes()
   }, [])
+
+  useEffect(() => {
+    if (!focusedLeaveId || activeTab !== "leave") return
+    apiService.getLeaveRequest(focusedLeaveId)
+      .then((response: any) => {
+        setSelectedLeaveRequest(response?.data ?? response)
+        setShowLeaveDetailsDialog(true)
+      })
+      .catch((error: any) => toast({
+        title: "Leave request unavailable",
+        description: error?.message,
+        variant: "destructive",
+      }))
+  }, [focusedLeaveId, activeTab])
 
   // Auto-select current user for non-HR managers and set employee ID
   useEffect(() => {
@@ -590,15 +603,37 @@ export default function Attendance() {
           formData.append(`document_types[${index}]`, documentTypes[index])
         })
         
-        await apiService.createLeaveRequest(formData)
+        const created = await apiService.createLeaveRequest(formData)
         
         // Refresh leave requests from database
         await fetchLeaveRequests()
         
-        toast({
-          title: "Success",
-          description: `Leave request submitted for ${selectedEmp ? `${selectedEmp.first_name} ${selectedEmp.last_name}` : "Employee"}`,
-        })
+        if (created?.data?.id) {
+          const createdRequest = created.data
+          setSearchParams({ tab: "leave", view: "requests" })
+          toast({
+            title: "Leave request submitted",
+            description: "It is visible in My Leave Requests and the assigned approver has been notified.",
+            action: (
+              <ToastAction
+                altText="View leave request"
+                onClick={() => {
+                  setSelectedLeaveRequest(createdRequest)
+                  setShowLeaveDetailsDialog(true)
+                  setSearchParams({ tab: "leave", view: "requests", id: String(createdRequest.id) })
+                }}
+              >
+                View Leave Request
+              </ToastAction>
+            ),
+          })
+          setTimeout(() => document.getElementById("my-leave-requests")?.scrollIntoView({ behavior: "smooth" }), 0)
+        } else {
+          toast({
+            title: "Leave request submitted",
+            description: "Your request is now visible in My Leave Requests and the assigned approver has been notified.",
+          })
+        }
       } catch (dbError: any) {
         console.error('Database submission failed:', dbError)
         
@@ -703,6 +738,24 @@ export default function Attendance() {
 
 
   const getStatusBadge = (status: string) => {
+    const normalized = String(status || "").toLowerCase()
+    const label: Record<string, string> = {
+      pending: "Awaiting line manager approval",
+      line_manager_approved: "Awaiting HR approval",
+      line_manager_rejected: "Rejected by line manager",
+      hr_approved: "Approved",
+      hr_rejected: "Rejected by HR",
+      cancelled: "Cancelled",
+    }
+    if (normalized === "hr_approved" || normalized === "approved") {
+      return <Badge className="bg-success/10 text-success border-success/20 text-xs">{label[normalized] || "Approved"}</Badge>
+    }
+    if (normalized.includes("rejected")) {
+      return <Badge className="bg-destructive/10 text-destructive border-destructive/20 text-xs">{label[normalized] || "Rejected"}</Badge>
+    }
+    if (normalized === "pending" || normalized === "line_manager_approved") {
+      return <Badge className="bg-warning/10 text-warning border-warning/20 text-xs">{label[normalized]}</Badge>
+    }
     switch (status) {
       case "Approved":
         return <Badge className="bg-success/10 text-success border-success/20 text-xs">Approved</Badge>
@@ -712,89 +765,6 @@ export default function Attendance() {
         return <Badge className="bg-destructive/10 text-destructive border-destructive/20 text-xs">Rejected</Badge>
       default:
         return <Badge variant="secondary" className="text-xs">{status}</Badge>
-    }
-  }
-
-  // Function to handle approve/reject leave requests
-  const handleUpdateLeaveStatus = async (requestId: number, newStatus: string, notes?: string) => {
-    try {
-      // Get current user's employee ID for approved_by
-      const currentUserEmployee = employees.find(emp => 
-        emp.email?.toLowerCase() === user?.email?.toLowerCase()
-      )
-      
-      if (!currentUserEmployee?.id) {
-        toast({
-          title: "Error",
-          description: "Unable to identify approver. Please contact support.",
-          variant: "destructive"
-        })
-        return
-      }
-
-      // Try to update in database
-      try {
-        await apiService.updateLeaveRequest(
-          requestId, 
-          newStatus === "Approved" ? "approved" : "rejected",
-          currentUserEmployee.id,
-          notes
-        )
-        
-        // Refresh leave requests from database
-        await fetchLeaveRequests()
-        
-        // Close approval dialog if open
-        setShowApprovalDialog(false)
-        setApprovalNotes("")
-        
-        toast({
-          title: "Success",
-          description: `Leave request ${newStatus.toLowerCase()} successfully`,
-        })
-      } catch (dbError: any) {
-        console.error('Database update failed:', dbError)
-
-        // Requirement 1: leave cap reached at approval
-        if (dbError?.data?.error === 'LEAVE_LIMIT_REACHED' || dbError?.message === 'LEAVE_LIMIT_REACHED') {
-          const used = dbError?.data?.used ?? '?';
-          const limit = dbError?.data?.limit ?? 18;
-          toast({
-            title: "Cannot Approve",
-            description: dbError?.data?.message || `Employee has reached annual leave limit (${used}/${limit}).`,
-            variant: "destructive"
-          });
-          return;
-        }
-
-        const errorMessage = dbError?.response?.data?.message || dbError?.message || 'Failed to update leave status'
-        toast({
-          title: "Error",
-          description: errorMessage,
-          variant: "destructive"
-        })
-      }
-    } catch (error) {
-      console.error('Error updating leave status:', error)
-      toast({
-        title: "Error",
-        description: "Failed to update leave status",
-        variant: "destructive"
-      })
-    }
-  }
-
-  const handleApproveRejectClick = (requestId: number, action: 'approve' | 'reject') => {
-    setSelectedLeaveRequest(leaveRequests.find(req => req.id === requestId))
-    setApprovalAction(action)
-    setApprovalNotes("")
-    setShowApprovalDialog(true)
-  }
-
-  const handleConfirmApproval = () => {
-    if (selectedLeaveRequest) {
-      const status = approvalAction === 'approve' ? 'Approved' : 'Rejected'
-      handleUpdateLeaveStatus(selectedLeaveRequest.id, status, approvalNotes)
     }
   }
 
@@ -870,10 +840,19 @@ export default function Attendance() {
       </TabsContent>
 
       <TabsContent value="leave" className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Button variant="default" className="h-auto py-4 justify-start" onClick={() => document.getElementById("apply-for-leave")?.scrollIntoView({ behavior: "smooth" })}>
+          <Plus className="mr-2 h-4 w-4" /> Apply for Leave
+        </Button>
+        <Button variant="outline" className="h-auto py-4 justify-start" onClick={() => document.getElementById("my-leave-requests")?.scrollIntoView({ behavior: "smooth" })}>
+          <FileText className="mr-2 h-4 w-4" /> My Leave Requests ({leaveRequests.length})
+        </Button>
+        <Card><CardContent className="py-4 text-sm"><span className="text-muted-foreground">Pending approval</span><p className="text-xl font-semibold">{leaveRequests.filter((r) => ["pending", "line_manager_approved"].includes(String(r.workflow_status || r.status).toLowerCase())).length}</p></CardContent></Card>
+      </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
         {/* Enhanced Leave Request Form */}
         {user?.role !== 'contract_staff' && (
-          <Card className="lg:col-span-1 border-border/50 shadow-sm">
+          <Card id="apply-for-leave" className="lg:col-span-1 border-border/50 shadow-sm scroll-mt-20">
             <CardHeader>
               <CardTitle className="text-primary flex items-center">
                 <CalendarDays className="mr-2 h-5 w-5" />
@@ -914,14 +893,14 @@ export default function Attendance() {
                           isLoadingEmployees 
                             ? "Loading..." 
                             : employees.length === 0
-                            ? `${user?.firstName} ${user?.lastName}` || "Loading employee information..."
+                            ? `${user?.firstName || ""} ${user?.lastName || ""}`.trim() || "Loading employee information..."
                             : (() => {
                                 const currentEmployee = employees.find(emp => 
                                   emp.email?.toLowerCase() === user?.email?.toLowerCase()
                                 );
                                 return currentEmployee 
                                   ? employeeDisplayName(currentEmployee)
-                                  : `${user?.firstName} ${user?.lastName}` || "Employee not found";
+                                  : `${user?.firstName || ""} ${user?.lastName || ""}`.trim() || "Employee not found";
                               })()
                         }
                         disabled
@@ -1241,11 +1220,11 @@ export default function Attendance() {
         )}
 
         {/* Leave Records Table */}
-        <Card className="lg:col-span-2 border-border/50 shadow-sm">
+        <Card id="my-leave-requests" className="lg:col-span-2 border-border/50 shadow-sm scroll-mt-20">
           <CardHeader>
             <CardTitle className="text-primary flex items-center">
               <CalendarDays className="mr-2 h-5 w-5" />
-              Leave Records
+              My Leave Requests
               {isLoadingLeaveRequests && <span className="ml-2 text-sm text-muted-foreground">(Loading...)</span>}
             </CardTitle>
           </CardHeader>
@@ -1381,24 +1360,19 @@ export default function Attendance() {
                 // Ensure leaveRequests is always an array
                 const safeLeaveRequests = Array.isArray(leaveRequests) ? leaveRequests : []
                 
-                // Backend already filters by role, but add frontend safety check
-                // HR managers and line managers see filtered results from backend
-                // General employees see only their own
+                // Backend is authoritative for ownership and supervisor visibility.
                 let filteredRequests = safeLeaveRequests
-                
-                // Additional frontend filtering for safety (backend is primary filter)
-                if (user?.role === 'general_employee' || user?.role === 'finance') {
-                  filteredRequests = safeLeaveRequests.filter(req => 
-                    req.employee_id === user?.id || req.employee?.id === user?.id
-                  )
-                }
 
                 // Apply frontend filters for managers and HR
                 if (user?.role === 'hr_manager' || user?.role === 'line_manager' || user?.role === 'corporate_hr' || user?.role === 'executive') {
                   // Status filter
                   if (leaveFilterStatus !== "all") {
                     filteredRequests = filteredRequests.filter(req => 
-                      req.status?.toLowerCase() === leaveFilterStatus.toLowerCase()
+                      (leaveFilterStatus === "pending"
+                        ? ["pending", "line_manager_approved"].includes(String(req.workflow_status || req.status).toLowerCase())
+                        : leaveFilterStatus === "approved"
+                        ? String(req.workflow_status || req.status).toLowerCase() === "hr_approved"
+                        : String(req.workflow_status || req.status).toLowerCase().includes("rejected"))
                     )
                   }
 
@@ -1488,55 +1462,23 @@ export default function Attendance() {
                               )}
                             </TableCell>
                             <TableCell>
-                              {getStatusBadge(request.status)}
+                              {getStatusBadge(request.workflow_status || request.status)}
                             </TableCell>
                             <TableCell>
                               <div className="flex items-center gap-2">
-                                {/* View Details button - only for HR managers, line managers, and the employee themselves */}
-                                {(user?.role === 'hr_manager' || 
-                                  user?.role === 'line_manager' || 
-                                  user?.role === 'corporate_hr' ||
-                                  user?.role === 'executive' ||
-                                  request.employee_id === user?.id || 
-                                  request.employee?.id === user?.id) && (
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => {
-                                      setSelectedLeaveRequest(request)
-                                      setShowLeaveDetailsDialog(true)
-                                    }}
-                                    className="h-8 w-8 p-0"
-                                    title="View Details"
-                                  >
-                                    <Eye className="h-4 w-4" />
-                                  </Button>
-                                )}
-                                {/* Approve/Reject buttons - only for HR managers and line managers */}
-                                {(user?.role === 'hr_manager' || 
-                                  user?.role === 'line_manager' || 
-                                  user?.role === 'corporate_hr' || 
-                                  user?.role === 'executive') && 
-                                  request.status === "Pending" && (
-                                    <>
-                                      <Button 
-                                        size="sm" 
-                                        variant="outline"
-                                        onClick={() => handleApproveRejectClick(request.id, 'approve')}
-                                        className="text-xs"
-                                      >
-                                        Approve
-                                      </Button>
-                                      <Button 
-                                        size="sm" 
-                                        variant="outline"
-                                        onClick={() => handleApproveRejectClick(request.id, 'reject')}
-                                        className="text-xs"
-                                      >
-                                        Reject
-                                      </Button>
-                                    </>
-                                  )}
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={async () => {
+                                    const response: any = await apiService.getLeaveRequest(request.id)
+                                    setSelectedLeaveRequest(response?.data ?? response)
+                                    setShowLeaveDetailsDialog(true)
+                                  }}
+                                  className="h-8 w-8 p-0"
+                                  title="View Details"
+                                >
+                                  <Eye className="h-4 w-4" />
+                                </Button>
                               </div>
                             </TableCell>
                           </TableRow>
@@ -1564,79 +1506,11 @@ export default function Attendance() {
       </TabsContent>
       </Tabs>
 
-      {/* Approval/Rejection Dialog */}
-      <Dialog open={showApprovalDialog} onOpenChange={setShowApprovalDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {approvalAction === 'approve' ? 'Approve Leave Request' : 'Reject Leave Request'}
-            </DialogTitle>
-            <DialogDescription>
-              {approvalAction === 'approve' 
-                ? 'Are you sure you want to approve this leave request? You can add optional notes below.'
-                : 'Are you sure you want to reject this leave request? Please provide a reason below.'}
-            </DialogDescription>
-          </DialogHeader>
-          {selectedLeaveRequest && (
-            <div className="space-y-4 py-4">
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <Label className="text-xs text-muted-foreground">Employee</Label>
-                  <p className="font-medium">{employeeDisplayName(selectedLeaveRequest)}</p>
-                </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground">Leave Type</Label>
-                  <p className="font-medium">{selectedLeaveRequest.leave_type || selectedLeaveRequest.leaveType?.name || 'N/A'}</p>
-                </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground">Start Date</Label>
-                  <p className="font-medium">{format(new Date(selectedLeaveRequest.start_date), "MMM dd, yyyy")}</p>
-                </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground">Days</Label>
-                  <p className="font-medium">{selectedLeaveRequest.days_requested || 'N/A'} day{(selectedLeaveRequest.days_requested || 0) !== 1 ? 's' : ''}</p>
-                </div>
-              </div>
-              <div>
-                <Label htmlFor="approvalNotes" className="text-sm">
-                  {approvalAction === 'approve' ? 'Approval Notes (Optional)' : 'Rejection Reason *'}
-                </Label>
-                <Textarea
-                  id="approvalNotes"
-                  value={approvalNotes}
-                  onChange={(e) => setApprovalNotes(e.target.value)}
-                  placeholder={approvalAction === 'approve' 
-                    ? 'Optional notes about this approval...'
-                    : 'Please provide a reason for rejection...'}
-                  rows={3}
-                  className="mt-1"
-                />
-              </div>
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => {
-              setShowApprovalDialog(false)
-              setApprovalNotes("")
-            }}>
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleConfirmApproval}
-              variant={approvalAction === 'approve' ? 'default' : 'destructive'}
-              disabled={approvalAction === 'reject' && !approvalNotes.trim()}
-            >
-              {approvalAction === 'approve' ? 'Approve' : 'Reject'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {/* Leave Request Details Dialog */}
       <Dialog open={showLeaveDetailsDialog} onOpenChange={setShowLeaveDetailsDialog}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Leave Request Details</DialogTitle>
+            <DialogTitle>{selectedLeaveRequest?.reference || "Leave Request Details"}</DialogTitle>
             <DialogDescription>
               View complete information about this leave request
             </DialogDescription>
@@ -1666,21 +1540,34 @@ export default function Attendance() {
                 </div>
                 <div>
                   <Label className="text-sm text-muted-foreground">Status</Label>
-                  <div>{getStatusBadge(selectedLeaveRequest.status)}</div>
+                  <div>{getStatusBadge(selectedLeaveRequest.workflow_status || selectedLeaveRequest.status)}</div>
                 </div>
                 <div className="col-span-2">
                   <Label className="text-sm text-muted-foreground">Routed To (First-level Approver)</Label>
                   <p className="font-medium">
-                    {selectedLeaveRequest.line_manager_name
+                    {selectedLeaveRequest.assigned_manager_name
+                      || selectedLeaveRequest.line_manager_name
                       || selectedLeaveRequest.routed_to_name
                       || selectedLeaveRequest.supervisor_name
                       || 'Pending supervisor resolution'}
-                    {(selectedLeaveRequest.line_manager_email || selectedLeaveRequest.routed_to_email) && (
+                    {(selectedLeaveRequest.assigned_manager_email || selectedLeaveRequest.line_manager_email || selectedLeaveRequest.routed_to_email) && (
                       <span className="text-xs text-muted-foreground ml-2">
-                        ({selectedLeaveRequest.line_manager_email || selectedLeaveRequest.routed_to_email})
+                        ({selectedLeaveRequest.assigned_manager_email || selectedLeaveRequest.line_manager_email || selectedLeaveRequest.routed_to_email})
                       </span>
                     )}
                   </p>
+                </div>
+              </div>
+
+              <div className="rounded-lg border p-4 space-y-3">
+                <Label className="text-sm">Approval timeline</Label>
+                <div className="text-sm space-y-2">
+                  <p><strong>Submitted:</strong> {selectedLeaveRequest.submitted_at ? new Date(selectedLeaveRequest.submitted_at).toLocaleString() : "—"}</p>
+                  <p><strong>Current stage:</strong> {selectedLeaveRequest.status_label || selectedLeaveRequest.workflow_status || selectedLeaveRequest.status}</p>
+                  <p><strong>Awaiting from:</strong> {selectedLeaveRequest.expected_approver || "Completed"}</p>
+                  <p><strong>Manager decision:</strong> {selectedLeaveRequest.manager_approver_name || "Pending"}{selectedLeaveRequest.manager_decided_at ? ` · ${new Date(selectedLeaveRequest.manager_decided_at).toLocaleString()}` : ""}</p>
+                  <p><strong>HR decision:</strong> {selectedLeaveRequest.hr_approver_name || "Pending"}{selectedLeaveRequest.hr_decided_at ? ` · ${new Date(selectedLeaveRequest.hr_decided_at).toLocaleString()}` : ""}</p>
+                  {selectedLeaveRequest.rejection_reason && <p className="text-destructive"><strong>Rejection reason:</strong> {selectedLeaveRequest.rejection_reason}</p>}
                 </div>
               </div>
 

@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Check, X, ShieldCheck, UserCheck, Paperclip } from "lucide-react";
+import { Check, X, ShieldCheck, UserCheck, Paperclip, Eye, Bell } from "lucide-react";
 import { apiService } from "@/lib/api";
 import { API_BASE_URL } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -50,6 +50,8 @@ export default function LeaveApprovals() {
     open: false, action: "approve", row: null,
   });
   const [notes, setNotes] = useState("");
+  const [detail, setDetail] = useState<any | null>(null);
+  const [remindingId, setRemindingId] = useState<number | null>(null);
 
   // History (approved/rejected) state
   const [historyTab, setHistoryTab] = useState<"all" | "approved" | "rejected" | "pending">("all");
@@ -62,7 +64,7 @@ export default function LeaveApprovals() {
   const loadHistory = async () => {
     setHistoryLoading(true);
     try {
-      const data: any = await apiService.getLeaveRequests();
+      const data: any = await apiService.getLeaveRequests({ per_page: 100 });
       const list: any[] = Array.isArray(data) ? data : (data?.data || []);
       setHistory(list);
     } catch (e) {
@@ -108,8 +110,31 @@ export default function LeaveApprovals() {
     const el = rowRefs.current[String(focusId)];
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const row = items.find((item) => String(item.id) === String(focusId));
+      if (row) setDetail(row);
+    } else {
+      apiService.getLeaveRequest(focusId)
+        .then((response: any) => setDetail(response?.data ?? response))
+        .catch(() => toast({
+          title: "Request unavailable",
+          description: "It may have moved to another stage or you may no longer have access.",
+          variant: "destructive",
+        }));
     }
   }, [focusId, loading, items]);
+
+  const sendReminder = async (row: any) => {
+    setRemindingId(row.id);
+    try {
+      await apiService.sendLeaveApprovalReminder(row.id);
+      toast({ title: "Reminder sent", description: "The outstanding approver was notified." });
+      await load();
+    } catch (e: any) {
+      toast({ title: "Reminder not sent", description: e?.message, variant: "destructive" });
+    } finally {
+      setRemindingId(null);
+    }
+  };
 
   const openDialog = (row: any, action: "approve" | "reject") => {
     setNotes("");
@@ -187,6 +212,8 @@ export default function LeaveApprovals() {
                 <TableHead>Reason</TableHead>
                 <TableHead>Attachments</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Awaiting from</TableHead>
+                <TableHead>Reminder</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -260,15 +287,33 @@ export default function LeaveApprovals() {
                     })()}
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline">{r.workflow_status || r.status}</Badge>
+                    <Badge variant="outline">{r.status_label || r.workflow_status || r.status}</Badge>
+                    {r.pending_hours != null && <div className="text-xs text-muted-foreground mt-1">{r.pending_hours}h pending</div>}
+                  </TableCell>
+                  <TableCell className="text-sm">{r.expected_approver || "—"}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {r.last_reminder_at ? new Date(r.last_reminder_at).toLocaleString() : "Not sent"}
+                    {r.notification_status && <div>{r.notification_status}</div>}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button size="sm" variant="default" className="mr-2" onClick={() => openDialog(r, "approve")}>
-                      <Check className="h-4 w-4 mr-1" /> Approve
+                    <Button size="sm" variant="ghost" onClick={() => setDetail(r)} title="View request">
+                      <Eye className="h-4 w-4" />
                     </Button>
-                    <Button size="sm" variant="destructive" onClick={() => openDialog(r, "reject")}>
-                      <X className="h-4 w-4 mr-1" /> Reject
-                    </Button>
+                    {isHR && (
+                      <Button size="sm" variant="outline" className="ml-1" disabled={remindingId === r.id} onClick={() => sendReminder(r)}>
+                        <Bell className="h-4 w-4 mr-1" /> Remind
+                      </Button>
+                    )}
+                    {r.can_act !== false && (
+                      <>
+                        <Button size="sm" variant="default" className="ml-2" onClick={() => openDialog(r, "approve")}>
+                          <Check className="h-4 w-4 mr-1" /> Approve
+                        </Button>
+                        <Button size="sm" variant="destructive" className="ml-2" onClick={() => openDialog(r, "reject")}>
+                          <X className="h-4 w-4 mr-1" /> Reject
+                        </Button>
+                      </>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -279,13 +324,15 @@ export default function LeaveApprovals() {
     </Card>
   );
 
-  const showTabs = isLineManager && isHR;
+  // HR always gets both queues for oversight; manager-stage rows remain read-only
+  // unless HR is also the explicitly assigned manager.
+  const showTabs = isHR;
 
   const filteredHistory = history.filter((r) => {
     const status = String(r.workflow_status || r.status || "").toLowerCase();
-    if (historyTab === "approved" && !status.includes("approved")) return false;
-    if (historyTab === "rejected" && !status.includes("rejected")) return false;
-    if (historyTab === "pending" && (status.includes("approved") || status.includes("rejected"))) return false;
+    if (historyTab === "approved" && status !== "hr_approved") return false;
+    if (historyTab === "rejected" && !["line_manager_rejected", "hr_rejected"].includes(status)) return false;
+    if (historyTab === "pending" && !["pending", "line_manager_approved"].includes(status)) return false;
     if (historySearch) {
       const hay = `${employeeDisplayName(r)} ${r.reason || ""}`.toLowerCase();
       if (!hay.includes(historySearch.toLowerCase())) return false;
@@ -304,7 +351,13 @@ export default function LeaveApprovals() {
 
       {(isLineManager || isHR) ? (
         showTabs ? (
-          <Tabs value={stage} onValueChange={(v) => setStage(v as Stage)}>
+          <Tabs value={stage} onValueChange={(v) => {
+            const next = v as Stage;
+            setStage(next);
+            const params = new URLSearchParams(searchParams);
+            params.set("stage", next);
+            setSearchParams(params);
+          }}>
             <TabsList>
               <TabsTrigger value="manager"><UserCheck className="h-4 w-4 mr-2" />Line Manager Queue</TabsTrigger>
               <TabsTrigger value="hr"><ShieldCheck className="h-4 w-4 mr-2" />HR Queue</TabsTrigger>
@@ -359,24 +412,24 @@ export default function LeaveApprovals() {
                       <TableHead>Days</TableHead>
                       <TableHead>Reason</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Approved By</TableHead>
+                      <TableHead>Actual decision by</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {pageItems.map((r: any) => {
                       const status = String(r.workflow_status || r.status || "").toLowerCase();
-                      const variant = status.includes("approved")
+                      const variant = status === "hr_approved"
                         ? "default"
                         : status.includes("rejected")
                         ? "destructive"
                         : "outline";
                       return (
-                        <TableRow key={r.id}>
+                        <TableRow key={r.id} className="cursor-pointer" onClick={() => setDetail(r)}>
                           <TableCell className="font-medium">{employeeDisplayName(r)}</TableCell>
                           <TableCell className="text-sm">{r.start_date} → {r.end_date}</TableCell>
                           <TableCell>{r.days_requested}</TableCell>
                           <TableCell className="max-w-[240px] truncate text-sm">{r.reason || "—"}</TableCell>
-                          <TableCell><Badge variant={variant as any}>{r.workflow_status || r.status}</Badge></TableCell>
+                          <TableCell><Badge variant={variant as any}>{r.status_label || r.workflow_status || r.status}</Badge></TableCell>
                           <TableCell className="text-sm text-muted-foreground">{r.hr_approver_name || r.manager_approver_name || r.approved_by || "—"}</TableCell>
                         </TableRow>
                       );
@@ -419,6 +472,35 @@ export default function LeaveApprovals() {
               {dialog.action === "approve" ? "Approve" : "Reject"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(detail)} onOpenChange={(open) => !open && setDetail(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{detail?.reference || "Leave request"}</DialogTitle>
+            <DialogDescription>{detail?.employee_name} · {detail?.leave_type}</DialogDescription>
+          </DialogHeader>
+          {detail && (
+            <div className="space-y-4 text-sm">
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>Dates</Label><p>{detail.start_date} → {detail.end_date}</p></div>
+                <div><Label>Working days</Label><p>{detail.days_requested}</p></div>
+                <div><Label>Current status</Label><p>{detail.status_label || detail.workflow_status}</p></div>
+                <div><Label>Awaiting from</Label><p>{detail.expected_approver || "Completed"}</p></div>
+                <div><Label>Assigned manager</Label><p>{detail.assigned_manager_name || "—"}</p></div>
+                <div><Label>Last reminder</Label><p>{detail.last_reminder_at ? new Date(detail.last_reminder_at).toLocaleString() : "Not sent"}</p></div>
+              </div>
+              <div className="rounded-md border p-3 space-y-2">
+                <p><strong>Submitted:</strong> {detail.submitted_at ? new Date(detail.submitted_at).toLocaleString() : "—"}</p>
+                <p><strong>Manager decision:</strong> {detail.manager_approver_name || "Pending"}{detail.manager_decided_at ? ` · ${new Date(detail.manager_decided_at).toLocaleString()}` : ""}</p>
+                <p><strong>HR decision:</strong> {detail.hr_approver_name || "Pending"}{detail.hr_decided_at ? ` · ${new Date(detail.hr_decided_at).toLocaleString()}` : ""}</p>
+                <p><strong>Notification evidence:</strong> {detail.notification_status || "No reminder email recorded"}</p>
+                {detail.rejection_reason && <p className="text-destructive"><strong>Reason:</strong> {detail.rejection_reason}</p>}
+              </div>
+            </div>
+          )}
+          <DialogFooter><Button variant="outline" onClick={() => setDetail(null)}>Close</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

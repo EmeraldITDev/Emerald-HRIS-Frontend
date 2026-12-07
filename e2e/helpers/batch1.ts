@@ -24,6 +24,7 @@ export type Batch1Manifest = {
   hod_ready_cycle_id?: number;
   governance_review_id?: number;
   employee_record_id?: number;
+  leave_type_id?: number;
   manager_user_id?: number;
   hod_user_id?: number;
   users: {

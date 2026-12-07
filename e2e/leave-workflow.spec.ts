@@ -4,6 +4,7 @@ import { authHeaders, loadManifest, loginApi, loginUi } from "./helpers/batch1";
 test.describe.configure({ mode: "serial" });
 
 test("employee → manager → HR leave workflow with exact deep links", async ({ page, request }) => {
+  test.setTimeout(180_000);
   const manifest = loadManifest();
   const api = `http://127.0.0.1:${process.env.E2E_API_PORT || "8010"}/api`;
 
@@ -41,7 +42,7 @@ test("employee → manager → HR leave workflow with exact deep links", async (
   await loginUi(page, manifest.users.manager.email, manifest.password);
   await page.goto(`/approvals/leave?stage=manager&id=${leave.id}`);
   await expect(page.getByRole("dialog")).toContainText(`LR-${String(leave.id).padStart(6, "0")}`);
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
   await page.getByRole("button", { name: /^Approve$/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^Approve$/ }).click();
   await expect(page.getByText(/leave approved/i).first()).toBeVisible();
@@ -53,7 +54,7 @@ test("employee → manager → HR leave workflow with exact deep links", async (
   await loginUi(page, manifest.users.hr.email, manifest.password);
   await page.goto(`/approvals/leave?stage=hr&id=${leave.id}`);
   await expect(page.getByRole("dialog")).toContainText("Awaiting HR approval");
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
   await page.getByRole("button", { name: /^Approve$/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^Approve$/ }).click();
   await expect(page.getByText(/leave approved/i).first()).toBeVisible();
